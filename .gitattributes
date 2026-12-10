@@ -1,0 +1,2 @@
+# Spark verifies checksums of the model files: Git must not change their line endings
+models/** -text

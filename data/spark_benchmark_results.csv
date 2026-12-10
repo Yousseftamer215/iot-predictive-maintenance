@@ -1,0 +1,29 @@
+experiment,configuration,seconds
+6.1 partitions,repartition(4),8.3
+6.1 partitions,repartition(8),7.71
+6.1 partitions,repartition(16),8.17
+6.1 partitions,repartition(32),8.5
+6.1 partitions,repartition(64),9.38
+6.1 partitions,repartition(128),10.72
+6.1 partitions,repartition(256),12.95
+6.1 partitions,repartition(512),18.47
+6.1 partitions,no repartition (28 input splits),2.52
+6.2 repartition vs coalesce,repartition(8),7.86
+6.2 repartition vs coalesce,coalesce(8),2.44
+6.2 repartition vs coalesce,repartition(16),8.29
+6.2 repartition vs coalesce,coalesce(16),2.54
+6.3 caching,no cache,4.09
+6.3 caching,cache() [MEMORY_AND_DISK] incl. materialization,11.07
+6.3 caching,cache() [MEMORY_AND_DISK] queries only (warm),2.45
+6.3 caching,persist(DISK_ONLY) incl. materialization,10.33
+6.3 caching,persist(DISK_ONLY) queries only (warm),2.72
+6.4 shuffle.partitions,shuffle.partitions=4,1.7
+6.4 shuffle.partitions,shuffle.partitions=16,1.79
+6.4 shuffle.partitions,shuffle.partitions=64,1.92
+6.4 shuffle.partitions,shuffle.partitions=200,2.13
+6.4 shuffle.partitions,shuffle.partitions=400,1.92
+6.4 shuffle.partitions,shuffle.partitions=1000,2.16
+6.5 AQE,AQE off (shuffle.partitions=1000),7.66
+6.5 AQE,AQE on (shuffle.partitions=1000),3.83
+6.6 join strategy,sort-merge join,3.59
+6.6 join strategy,broadcast join,1.81

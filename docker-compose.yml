@@ -1,0 +1,87 @@
+# Real-time predictive maintenance:
+#   producer -> Kafka -> Spark Streaming + MLlib -> MongoDB -> Streamlit dashboard
+#
+#   docker compose up -d --build     start           http://localhost:8501  dashboard
+#   docker compose stop              pause           http://localhost:4040  Spark UI
+#   docker compose down -v           stop and delete all data
+name: predictive-maintenance
+
+services:
+  kafka:                                   # data ingestion (KRaft mode, no ZooKeeper)
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 15s
+
+  kafka-init:                              # creates the topic, then exits
+    image: apache/kafka:3.9.1
+    depends_on:
+      kafka: { condition: service_healthy }
+    command: >
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists
+      --topic sensor-readings --partitions 3 --replication-factor 1
+
+  mongodb:                                 # storage
+    image: mongo:7.0
+    command: ["--wiredTigerCacheSizeGB", "0.5"]
+    ports: ["127.0.0.1:27017:27017"]       # this PC only: the demo database has no password
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  producer:                                # data sources: simulated IoT machines
+    build: { context: ., dockerfile: producer/Dockerfile }
+    environment:
+      MACHINES: ${MACHINES:-60}
+      SECONDS_PER_HOUR: ${SECONDS_PER_HOUR:-2}
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+    restart: on-failure
+
+  spark:                                   # Spark Kafka consumer + Spark Streaming + MLlib
+    build: ./spark
+    ports: ["127.0.0.1:4040:4040"]
+    volumes:
+      - ./models:/app/models:ro
+      - spark-checkpoints:/checkpoints
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+      mongodb: { condition: service_healthy }
+    restart: on-failure
+
+  dashboard:                               # visualization
+    build: ./dashboard
+    ports: ["127.0.0.1:8501:8501"]
+    volumes:
+      - ./models/phase2_metadata.json:/app/phase2_metadata.json:ro
+    depends_on:
+      mongodb: { condition: service_healthy }
+    restart: on-failure
+
+volumes:
+  kafka-data:
+  mongo-data:
+  spark-checkpoints:
